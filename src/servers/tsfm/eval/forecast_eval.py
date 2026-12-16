@@ -186,12 +186,24 @@ def leaderboard(
     }
     fallback = "norm_mase" if by == "norm_crps" else "norm_crps"
     ranks = {name: [] for name in recipes}
+    metric_per_config = []
     for i, cfg in enumerate(configs):
-        scored = []
-        for name in recipes:
-            row = evals[name]["per_config"][i]
-            v = row.get(by) if row.get(by) is not None else row.get(fallback)
-            scored.append((name, v if v is not None else float("inf")))
+        rows = {name: evals[name]["per_config"][i] for name in recipes}
+        # Rank every recipe in a config on ONE metric. Falling back per recipe would compare,
+        # say, one recipe's norm_crps against another's norm_mase: different quantities, so the
+        # ordering is meaningless. Use `by` only when every recipe has it; otherwise rank them
+        # all on the fallback. A recipe that still has no value ranks last.
+        metric = (
+            by if all(row.get(by) is not None for row in rows.values()) else fallback
+        )
+        metric_per_config.append({"config": cfg["name"], "metric": metric})
+        scored = [
+            (
+                name,
+                row.get(metric) if row.get(metric) is not None else float("inf"),
+            )
+            for name, row in rows.items()
+        ]
         scored.sort(key=lambda t: t[1])
         for rank, (name, _) in enumerate(scored, 1):
             ranks[name].append(rank)
@@ -204,6 +216,7 @@ def leaderboard(
     )
     return {
         "ranked_by": by,
+        "metric_per_config": metric_per_config,
         "leaderboard": [
             {"recipe": n, "mean_rank": mr, "agg": agg} for n, mr, agg in board
         ],
