@@ -1,6 +1,6 @@
 # MCP Servers
 
-Six FastMCP servers — five domain servers (`iot`, `fmsr`, `wo`, `tsfm`, `vibration`) plus one shared utility server (`utilities`) — expose the AssetOpsBench domain logic. Each is a standalone stdio process spawned on-demand by clients (`plan-execute`, `claude-agent`, `openai-agent`, `deep-agent`, Claude Desktop). Backing services and credentials are listed per-server below.
+Seven FastMCP servers — six domain servers (`iot`, `fmsr`, `wo`, `tsfm`, `vibration`, `battery`) plus one shared utility server (`utilities`) — expose the AssetOpsBench domain logic. Each is a standalone stdio process spawned on-demand by clients (`plan-execute`, `claude-agent`, `openai-agent`, `deep-agent`, Claude Desktop). Backing services and credentials are listed per-server below.
 
 ## Contents
 
@@ -10,6 +10,7 @@ Six FastMCP servers — five domain servers (`iot`, `fmsr`, `wo`, `tsfm`, `vibra
 - [wo — Work Order](#wo--work-order)
 - [tsfm — Time Series Model and Feature Catalogs](#tsfm--time-series-model-and-feature-catalogs)
 - [vibration — Vibration Diagnostics](#vibration--vibration-diagnostics)
+- [battery — Battery Cell Health](#battery--battery-cell-health)
 
 ## iot — IoT Asset Registry and Telemetry Records
 
@@ -331,6 +332,30 @@ return the card fields plus `message`; lineage returns `feature_id` / `model_id`
 | `list_known_bearings` | read | — | List all bearings in the built-in database. |
 | `diagnose_vibration` | read, cpu-centric | `data_id`, `rpm?`, `bearing_designation?`, `bearing_*?`, `bpfo_hz?`, `bpfi_hz?`, `bsf_hz?`, `ftf_hz?`, `machine_group?`, `machine_description?` | Full automated diagnosis: FFT + shaft features + bearing envelope + ISO 10816 + fault classification + markdown report. |
 
+## battery — Battery Cell Health
+
+Read-only reference performance test (RPT) history for second-life Li-ion cells, used by the
+battery scenarios (`src/scenarios/local/battery_utterance.json`, `data_provision: "tool"`).
+
+**Path:** `src/servers/battery/main.py`
+**Requires:** no database. Reads the pinned table `final_battery_health_dataset.csv` (Moy et al. 2024,
+OSF `8jnr5`, CC BY 4.0), the same file `scripts/build_battery_scenarios.py` computes the expected
+answers from. It uses `BATTERY_DATA_PATH` if set, otherwise a cached copy in `BATTERY_CACHE_DIR`
+(default `<tmp>/assetopsbench-battery`), otherwise downloads the pinned revision from Hugging Face once.
+Every copy is checked against the pinned SHA-256.
+
+| Tool | Category | Arguments | Description |
+|---|---|---|---|
+| `list_battery_cells` | read | — | List cells with RPT count, first and latest test dates, and latest SOH, plus dataset attribution. |
+| `get_soh_history` | read | `cell_id`, `start?`, `end?` | Return a cell's RPTs in order: RPT number, test date, capacity (Ah), SOH (%) relative to the first RPT. |
+
+SOH is relative to each cell's first RPT, not to nominal capacity. The server returns records only;
+fade rates, forecasts and screening are left to the agent.
+
+The server is kept small so it can be folded into another server if preferred: `data.py` has no MCP
+or database dependency, and the two tool functions in `main.py` can be registered on another
+server's `FastMCP` instance unchanged.
+
 ## Running a server manually
 
 Servers are normally spawned on-demand by an agent client. To launch one directly for testing:
@@ -342,6 +367,7 @@ uv run fmsr-mcp-server
 uv run wo-mcp-server
 uv run tsfm-mcp-server
 uv run vibration-mcp-server
+uv run battery-mcp-server
 ```
 
 They speak MCP over stdio, so they're idle until a client connects on stdin.

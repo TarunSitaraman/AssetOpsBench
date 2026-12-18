@@ -144,7 +144,7 @@ See [MCP Servers](#mcp-servers) for available tools and [docs/mcp-servers.md](do
 
 ## MCP Servers
 
-Six FastMCP servers cover IoT data, TSFM model/feature catalogs and recipes, work orders, vibration diagnostics, failure-mode reasoning, and utility tools. They speak MCP over stdio and are spawned on-demand by the agent runners — no manual startup needed.
+Seven FastMCP servers cover IoT data, TSFM model/feature catalogs and recipes, work orders, vibration diagnostics, battery cell health records, failure-mode reasoning, and utility tools. They speak MCP over stdio and are spawned on-demand by the agent runners — no manual startup needed.
 
 | Server      | Tools | Categories               | Backing service                        |
 | ----------- | ----- | ------------------------ | -------------------------------------- |
@@ -154,6 +154,7 @@ Six FastMCP servers cover IoT data, TSFM model/feature catalogs and recipes, wor
 | `wo`        | 15    | read, write              | CouchDB                                |
 | `tsfm`      | 41    | read, write, cpu-centric | CouchDB model/feature catalogs, run/result collections, and `TSFM_WORKDIR` payload files |
 | `vibration` | 8     | read, cpu-centric        | CouchDB + numpy/scipy DSP              |
+| `battery`   | 2     | read                     | Pinned CSV table (no database); see `BATTERY_DATA_PATH` |
 
 Tool signatures, required env vars, and how to launch a server directly: **[docs/mcp-servers.md](docs/mcp-servers.md)**.
 
@@ -422,6 +423,7 @@ Each integration suite is gated by a `skipif` mark; missing service ⇒ silently
 | iot, wo, vibration | CouchDB reachable — `docker compose -f src/couchdb/docker-compose.yaml up -d` |
 | fmsr               | `WATSONX_APIKEY`, `WATSONX_PROJECT_ID` set in `.env`                          |
 | tsfm               | Model and feature catalog databases loaded, or `TSFM_STORE=memory` for hermetic tests |
+| battery (pinned-data scenario checks) | `BATTERY_DATA_PATH` points at the pinned table, or it is already cached; the tests never download it |
 
 Narrow scope by path or name pattern:
 
