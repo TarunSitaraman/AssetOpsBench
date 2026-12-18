@@ -58,3 +58,40 @@ def _seed_main_store():
     from .. import main
 
     _seed_into(main._STORE)
+
+
+_FAKE_HF_FORECASTER = "servers.tsfm.tests.fake_hf_forecaster.FakeTTMForecaster"
+
+
+@pytest.fixture(autouse=True)
+def _allow_fake_hf_forecaster(monkeypatch):
+    """Let the test-only FakeTTMForecaster through the estimator allowlist.
+
+    resolver._import_target only accepts public sktime/sklearn/pyod classes, so the
+    torch-free test double under servers.tsfm.tests is refused and the lifecycle tests
+    that register it fail. Allow that one dotted path, still requiring a sktime
+    estimator subclass; every other path goes through the real check unchanged.
+
+    Test modules import the server both as ``servers.tsfm`` and, through relative
+    imports, as ``src.servers.tsfm``, so each loaded copy of the resolver is patched.
+    """
+    import importlib
+    import sys
+
+    from sktime.base import BaseEstimator
+
+    importlib.import_module("servers.tsfm.substrate.resolver")
+    for name in ("servers.tsfm.substrate.resolver", "src.servers.tsfm.substrate.resolver"):
+        resolver = sys.modules.get(name)
+        if resolver is None:
+            continue
+
+        def _import_target(path, _real=resolver._import_target):
+            if path == _FAKE_HF_FORECASTER:
+                module, cls_name = path.rsplit(".", 1)
+                target = getattr(importlib.import_module(module), cls_name)
+                assert issubclass(target, BaseEstimator)
+                return target
+            return _real(path)
+
+        monkeypatch.setattr(resolver, "_import_target", _import_target)
